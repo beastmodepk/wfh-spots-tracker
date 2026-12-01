@@ -1,4 +1,5 @@
 import Foundation
+import CoreLocation
 
 /// The kind of work spot. Raw values are the stable Codable storage keys.
 enum PlaceType: String, Codable, CaseIterable, Identifiable {
@@ -68,6 +69,20 @@ struct Place: Identifiable, Codable, Hashable {
     var longitude: Double? = nil
 
     var isStretch: Bool { tags.contains("stretch") }
+
+    /// The spot's coordinates, when known (seed spots are geocoded;
+    /// user-added spots are nil until geocoded).
+    var coordinate: CLLocationCoordinate2D? {
+        guard let latitude, let longitude else { return nil }
+        return CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+    }
+
+    /// Straight-line distance from a live location, in meters.
+    /// Nil when the spot has no coordinates.
+    func distance(from location: CLLocation) -> CLLocationDistance? {
+        guard let coordinate else { return nil }
+        return location.distance(from: CLLocation(coordinate: coordinate))
+    }
 
     /// Google Maps search URL built from the place name + address.
     var mapsURL: URL? {

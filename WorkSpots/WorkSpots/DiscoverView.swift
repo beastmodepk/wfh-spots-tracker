@@ -1,4 +1,6 @@
 import SwiftUI
+import CoreLocation
+import MapKit
 
 struct DiscoverView: View {
     @EnvironmentObject private var store: WorkSpotsStore
@@ -8,13 +10,19 @@ struct DiscoverView: View {
     @State private var selectedType: PlaceType?
     @State private var selectedTag: String?
     @State private var showingAddPlace = false
+    /// "Nearest" mode: use the live location instead of picking a town —
+    /// the list sorts closest-first and every row shows its distance and
+    /// drive time from where the user is right now.
+    @State private var nearestEnabled = false
+    @StateObject private var liveLocation = LiveLocationProvider()
 
     private let tagOptions = ["light food", "boutique", "stretch"]
 
     private var filteredPlaces: [Place] {
-        // "All" order: On Deck first by highest rating, the rest after.
-        store.discoverOrdered(store.places.filter { place in
-            if let town = selectedTown, place.town != town { return false }
+        let matching = store.places.filter { place in
+            // In Nearest mode the town picker is ignored: closeness,
+            // not a chosen town, decides the list.
+            if !nearestEnabled, let town = selectedTown, place.town != town { return false }
             if let type = selectedType, place.type != type { return false }
             if let tag = selectedTag, !place.tags.contains(tag) { return false }
             if !searchText.isEmpty {
@@ -23,7 +31,33 @@ struct DiscoverView: View {
                 if !haystack.contains(query) { return false }
             }
             return true
-        })
+        }
+        if nearestEnabled, let here = liveLocation.location {
+            // Closest first; spots without coordinates go last, by name.
+            return matching.sorted { a, b in
+                let da = a.distance(from: here)
+                let db = b.distance(from: here)
+                if let da, let db, da != db { return da < db }
+                if da != nil, db == nil { return true }
+                if da == nil, db != nil { return false }
+                return a.name < b.name
+            }
+        }
+        // "All" order: On Deck first by highest rating, the rest after.
+        return store.discoverOrdered(matching)
+    }
+
+    private var headerText: String {
+        if nearestEnabled {
+            if liveLocation.isDenied {
+                return "Location is off — turn it on for Work Spots in Settings to see closest first"
+            }
+            if liveLocation.location == nil {
+                return "Finding your location…"
+            }
+            return "Closest first · distance & drive time from you"
+        }
+        return "Showing \(filteredPlaces.count) of \(store.places.count) places"
     }
 
     var body: some View {
@@ -37,11 +71,14 @@ struct DiscoverView: View {
                 Section {
                     ForEach(filteredPlaces) { place in
                         NavigationLink(value: place.id) {
-                            PlaceRowView(place: place)
+                            PlaceRowView(
+                                place: place,
+                                userLocation: nearestEnabled ? liveLocation.location : nil
+                            )
                         }
                     }
                 } header: {
-                    Text("Showing \(filteredPlaces.count) of \(store.places.count) places")
+                    Text(headerText)
                 }
             }
             .navigationTitle("Discover")
@@ -76,6 +113,36 @@ struct DiscoverView: View {
     private var filterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                Button {
+                    if nearestEnabled {
+                        nearestEnabled = false
+                    } else {
+                        nearestEnabled = true
+                        // Permission is asked only now, when the user
+                        // taps Nearest — never at launch.
+                        liveLocation.requestLocation()
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        if nearestEnabled && liveLocation.location == nil && !liveLocation.isDenied {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Image(systemName: nearestEnabled ? "location.fill" : "location")
+                        }
+                        Text("Nearest")
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(
+                        nearestEnabled ? Color.accentColor : Color.secondary.opacity(0.12),
+                        in: Capsule()
+                    )
+                    .foregroundStyle(nearestEnabled ? Color.white : Color.primary)
+                }
+                .buttonStyle(.plain)
+
                 Menu {
                     Picker("Town", selection: $selectedTown) {
                         Text("All Towns").tag(String?.none)
@@ -84,8 +151,10 @@ struct DiscoverView: View {
                         }
                     }
                 } label: {
-                    filterLabel(selectedTown ?? "All Towns", systemImage: "building.2")
+                    filterLabel(nearestEnabled ? "Nearest to me" : (selectedTown ?? "All Towns"), systemImage: "building.2")
                 }
+                .disabled(nearestEnabled)
+                .opacity(nearestEnabled ? 0.55 : 1)
 
                 Menu {
                     Picker("Type", selection: $selectedType) {
@@ -109,11 +178,12 @@ struct DiscoverView: View {
                     filterLabel(selectedTag.map(tagLabel) ?? "All Tags", systemImage: "tag")
                 }
 
-                if selectedTown != nil || selectedType != nil || selectedTag != nil {
+                if selectedTown != nil || selectedType != nil || selectedTag != nil || nearestEnabled {
                     Button("Clear") {
                         selectedTown = nil
                         selectedType = nil
                         selectedTag = nil
+                        nearestEnabled = false
                     }
                     .font(.subheadline)
                 }
@@ -143,6 +213,13 @@ struct DiscoverView: View {
 struct PlaceRowView: View {
     @EnvironmentObject private var store: WorkSpotsStore
     let place: Place
+    /// The user's live location, passed only in Discover's Nearest mode.
+    /// When set and the spot has coordinates, the row shows how far it is
+    /// and how long the drive takes from here.
+    var userLocation: CLLocation? = nil
+
+    @State private var driveTime: TimeInterval?
+    @State private var roadDistance: CLLocationDistance?
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -200,6 +277,17 @@ struct PlaceRowView: View {
                     }
                 }
             }
+
+            if let userLocation, let straightLine = place.distance(from: userLocation) {
+                HStack(spacing: 10) {
+                    Label(Self.formatDistance(roadDistance ?? straightLine), systemImage: "location.fill")
+                    if let driveTime {
+                        Label("\(Self.formatDriveTime(driveTime)) drive", systemImage: "car.fill")
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+            }
         }
 
         OnDeckRingButton(isOn: place.listStatus == .onDeck) {
@@ -207,6 +295,94 @@ struct PlaceRowView: View {
         }
         }
         .padding(.vertical, 4)
+        .task(id: userLocation != nil) {
+            // In Nearest mode, ask Maps for the real road distance and
+            // drive time for this one spot. If that fails, the row keeps
+            // the straight-line distance computed above.
+            guard let userLocation, let coordinate = place.coordinate else { return }
+            let request = MKDirections.Request()
+            request.source = MKMapItem(placemark: MKPlacemark(coordinate: userLocation.coordinate))
+            request.destination = MKMapItem(placemark: MKPlacemark(coordinate: coordinate))
+            request.transportType = .automobile
+            request.requestsAlternateRoutes = false
+            if let eta = try? await MKDirections(request: request).calculateETA() {
+                driveTime = eta.expectedTravelTime
+                roadDistance = eta.distance
+            }
+        }
+    }
+
+    static func formatDistance(_ meters: CLLocationDistance) -> String {
+        let miles = meters / 1609.34
+        if miles >= 0.1 {
+            return String(format: "%.1f mi away", miles)
+        }
+        return "\(Int(meters * 3.28084)) ft away"
+    }
+
+    static func formatDriveTime(_ seconds: TimeInterval) -> String {
+        let minutes = Int((seconds / 60).rounded())
+        if minutes < 60 {
+            return "\(max(1, minutes)) min"
+        }
+        let hours = minutes / 60
+        let rest = minutes % 60
+        return rest == 0 ? "\(hours) hr" : "\(hours) hr \(rest) min"
+    }
+}
+
+/// One-shot live location for Discover's Nearest mode. Permission is
+/// requested only when the user taps Nearest; a single fix is taken
+/// (no continuous tracking, no background use).
+final class LiveLocationProvider: NSObject, ObservableObject, CLLocationManagerDelegate {
+    @Published var location: CLLocation?
+    @Published var isDenied = false
+
+    private let manager = CLLocationManager()
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+        isDenied = manager.authorizationStatus == .denied
+            || manager.authorizationStatus == .restricted
+    }
+
+    func requestLocation() {
+        switch manager.authorizationStatus {
+        case .notDetermined:
+            manager.requestWhenInUseAuthorization()
+        case .authorizedWhenInUse, .authorizedAlways:
+            isDenied = false
+            manager.requestLocation()
+        default:
+            isDenied = true
+        }
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        switch manager.authorizationStatus {
+        case .authorizedWhenInUse, .authorizedAlways:
+            isDenied = false
+            manager.requestLocation()
+        case .denied, .restricted:
+            isDenied = true
+        default:
+            break
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        location = locations.last
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        // No fix (e.g. location services off): Nearest stays on with the
+        // "Finding your location…" header; the town picker still works
+        // once Nearest is switched off.
+        if manager.authorizationStatus == .denied || manager.authorizationStatus == .restricted {
+            isDenied = true
+        }
     }
 }
 
