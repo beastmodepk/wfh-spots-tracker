@@ -81,7 +81,8 @@ struct Place: Identifiable, Codable, Hashable {
     /// Nil when the spot has no coordinates.
     func distance(from location: CLLocation) -> CLLocationDistance? {
         guard let coordinate else { return nil }
-        return location.distance(from: CLLocation(coordinate: coordinate))
+        let spotLocation = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        return location.distance(from: spotLocation)
     }
 
     /// Google Maps search URL built from the place name + address.
