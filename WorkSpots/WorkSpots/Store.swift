@@ -57,7 +57,7 @@ final class WorkSpotsStore: ObservableObject {
         self.repository = repository
         if let stored = repository.load(), !stored.places.isEmpty {
             // Backfill coordinates for seed places saved before they had any.
-            places = stored.places.map { place in
+            var merged = stored.places.map { place in
                 var place = place
                 if place.latitude == nil,
                    let seed = SeedData.places.first(where: { $0.id == place.id }) {
@@ -66,6 +66,13 @@ final class WorkSpotsStore: ObservableObject {
                 }
                 return place
             }
+            // Merge in any seed places this install predates (matched by
+            // their stable seed IDs), so catalog additions reach existing
+            // installs. Everything already stored — places, list status,
+            // check-ins, profile — is preserved untouched.
+            let existingIDs = Set(merged.map(\.id))
+            merged.append(contentsOf: SeedData.places.filter { !existingIDs.contains($0.id) })
+            places = merged
             checkIns = stored.checkIns
             profile = stored.profile
         } else {
