@@ -57,8 +57,6 @@ struct Place: Identifiable, Codable, Hashable {
     /// Free-text opening hours, or nil when not published / not verified.
     var hours: String?
     var notes: String
-    /// Lowercase filter tags, e.g. "light food", "boutique", "stretch".
-    var tags: [String]
     /// Display name of the user who added this spot, when it was user-added.
     var addedBy: String?
     /// Which personal list this spot is on (On Deck / Repeats / Never).
@@ -67,8 +65,6 @@ struct Place: Identifiable, Codable, Hashable {
     /// suggestions and distance tie-breaks. Nil when not geocoded.
     var latitude: Double? = nil
     var longitude: Double? = nil
-
-    var isStretch: Bool { tags.contains("stretch") }
 
     /// The spot's coordinates, when known (seed spots are geocoded;
     /// user-added spots are nil until geocoded).
@@ -211,7 +207,8 @@ extension Place {
         priceLevel = try c.decodeIfPresent(String.self, forKey: .priceLevel)
         hours = try c.decodeIfPresent(String.self, forKey: .hours)
         notes = try c.decode(String.self, forKey: .notes)
-        tags = try c.decode([String].self, forKey: .tags)
+        // Legacy saved data may carry this key; it is read and discarded.
+        _ = try c.decodeIfPresent([String].self, forKey: .tags)
         addedBy = try c.decodeIfPresent(String.self, forKey: .addedBy)
         listStatus = try c.decodeIfPresent(PlaceListStatus.self, forKey: .listStatus) ?? .none
         latitude = try c.decodeIfPresent(Double.self, forKey: .latitude)

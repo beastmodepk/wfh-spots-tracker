@@ -107,31 +107,6 @@ struct ScorecardStepperRow: View {
     }
 }
 
-/// A small pill shown for place tags ("Light Food", "Boutique", "Stretch"…).
-struct TagChip: View {
-    let text: String
-
-    var body: some View {
-        Text(text)
-            .font(.caption2.weight(.semibold))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Color.accentColor.opacity(0.15), in: Capsule())
-            .foregroundStyle(Color.accentColor)
-    }
-}
-
-extension Place {
-    /// Human-readable tag labels for chips, in a stable order.
-    var tagLabels: [String] {
-        var labels: [String] = []
-        if tags.contains("light food") { labels.append("Light Food") }
-        if tags.contains("boutique") { labels.append("Boutique") }
-        if isStretch { labels.append("Stretch") }
-        return labels
-    }
-}
-
 /// The On Deck toggle: a small 26pt ring, favourite-button sized, but its
 /// own mark — an on-deck circle. Hollow ring when off; filled orange with a
 /// white centre dot when the spot is On Deck. Deliberately not a heart,

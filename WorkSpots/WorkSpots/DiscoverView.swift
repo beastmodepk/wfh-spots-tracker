@@ -8,7 +8,6 @@ struct DiscoverView: View {
     @State private var searchText = ""
     @State private var selectedTown: String?
     @State private var selectedType: PlaceType?
-    @State private var selectedTag: String?
     @State private var showingAddPlace = false
     /// "Nearest" mode: use the live location instead of picking a town —
     /// the list sorts closest-first and every row shows its distance and
@@ -16,15 +15,12 @@ struct DiscoverView: View {
     @State private var nearestEnabled = false
     @StateObject private var liveLocation = LiveLocationProvider()
 
-    private let tagOptions = ["light food", "boutique", "stretch"]
-
     private var filteredPlaces: [Place] {
         let matching = store.places.filter { place in
             // In Nearest mode the town picker is ignored: closeness,
             // not a chosen town, decides the list.
             if !nearestEnabled, let town = selectedTown, place.town != town { return false }
             if let type = selectedType, place.type != type { return false }
-            if let tag = selectedTag, !place.tags.contains(tag) { return false }
             if !searchText.isEmpty {
                 let query = searchText.lowercased()
                 let haystack = "\(place.name) \(place.town) \(place.address)".lowercased()
@@ -167,22 +163,10 @@ struct DiscoverView: View {
                     filterLabel(selectedType?.displayName ?? "All Types", systemImage: "square.grid.2x2")
                 }
 
-                Menu {
-                    Picker("Tag", selection: $selectedTag) {
-                        Text("All Tags").tag(String?.none)
-                        ForEach(tagOptions, id: \.self) { tag in
-                            Text(tagLabel(tag)).tag(tag as String?)
-                        }
-                    }
-                } label: {
-                    filterLabel(selectedTag.map(tagLabel) ?? "All Tags", systemImage: "tag")
-                }
-
-                if selectedTown != nil || selectedType != nil || selectedTag != nil || nearestEnabled {
+                if selectedTown != nil || selectedType != nil || nearestEnabled {
                     Button("Clear") {
                         selectedTown = nil
                         selectedType = nil
-                        selectedTag = nil
                         nearestEnabled = false
                     }
                     .font(.subheadline)
@@ -197,15 +181,6 @@ struct DiscoverView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .background(Color.secondary.opacity(0.12), in: Capsule())
-    }
-
-    private func tagLabel(_ tag: String) -> String {
-        switch tag {
-        case "light food": return "Light Food"
-        case "boutique": return "Boutique"
-        case "stretch": return "Stretch"
-        default: return tag.capitalized
-        }
     }
 }
 
@@ -266,14 +241,6 @@ struct PlaceRowView: View {
                         Text("community (\(community.count))")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                    }
-                }
-            }
-
-            if !place.tagLabels.isEmpty {
-                HStack(spacing: 4) {
-                    ForEach(place.tagLabels, id: \.self) { label in
-                        TagChip(text: label)
                     }
                 }
             }

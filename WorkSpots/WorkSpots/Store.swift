@@ -289,8 +289,7 @@ final class WorkSpotsStore: ObservableObject {
                   address: String,
                   priceLevel: String?,
                   hours: String?,
-                  notes: String,
-                  tags: [String]) -> Place {
+                  notes: String) -> Place {
         let place = Place(
             id: UUID(),
             name: name,
@@ -301,7 +300,6 @@ final class WorkSpotsStore: ObservableObject {
             priceLevel: priceLevel,
             hours: hours,
             notes: notes,
-            tags: tags,
             addedBy: profile.displayName
         )
         places.append(place)

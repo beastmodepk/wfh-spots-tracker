@@ -34,14 +34,6 @@ struct PlaceDetailView: View {
                         }
                     }
 
-                    if !place.tagLabels.isEmpty {
-                        HStack(spacing: 4) {
-                            ForEach(place.tagLabels, id: \.self) { label in
-                                TagChip(text: label)
-                            }
-                        }
-                    }
-
                     Button {
                         showingCheckIn = true
                     } label: {

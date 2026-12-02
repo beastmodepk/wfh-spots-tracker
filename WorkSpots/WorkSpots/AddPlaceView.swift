@@ -12,8 +12,6 @@ struct AddPlaceView: View {
     @State private var priceLevel: String?
     @State private var hours = ""
     @State private var notes = ""
-    @State private var lightFood = false
-    @State private var boutique = false
 
     private let priceOptions = ["$", "$$", "$$$"]
 
@@ -55,11 +53,6 @@ struct AddPlaceView: View {
                     }
                 }
 
-                Section("Tags") {
-                    Toggle("Light food", isOn: $lightFood)
-                    Toggle("Boutique", isOn: $boutique)
-                }
-
                 Section {
                     Text("New spots join the catalog unrated — the first check-in starts their community rating.")
                         .font(.caption)
@@ -82,10 +75,6 @@ struct AddPlaceView: View {
     }
 
     private func save() {
-        var tags: [String] = []
-        if lightFood { tags.append("light food") }
-        if boutique { tags.append("boutique") }
-
         let trimmedHours = hours.trimmingCharacters(in: .whitespacesAndNewlines)
         store.addPlace(
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -94,8 +83,7 @@ struct AddPlaceView: View {
             address: address.trimmingCharacters(in: .whitespacesAndNewlines),
             priceLevel: priceLevel,
             hours: trimmedHours.isEmpty ? nil : trimmedHours,
-            notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
-            tags: tags
+            notes: notes.trimmingCharacters(in: .whitespacesAndNewlines)
         )
         dismiss()
     }
